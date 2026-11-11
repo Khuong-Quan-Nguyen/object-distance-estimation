@@ -6,6 +6,8 @@ PipeSpacing API
     GET  /                       inspection UI (frontend/index.html)
     GET  /review.html            annotation review UI
     POST /api/analyze            image -> pipes, pair spacing, annotated image
+    GET  /gap.html               close-range gap UI
+    POST /api/gap                image or video -> gap between two pipes (px / mm)
     GET  /api/labels             review queue summary
     GET  /api/labels/{name}      one image's draft / reviewed boxes
     PUT  /api/labels/{name}      save reviewed boxes + status
@@ -20,6 +22,7 @@ Environment (all optional, defaults suit local use):
     MAX_UPLOAD_MB     reject larger uploads (default 15)
     MAX_SIDE          downscale images so the long side is at most this many
                       pixels before inference (default 1600; keeps CPU hosts fast)
+    MAX_VIDEO_FRAMES  frames scored per uploaded video (default 150)
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import base64
 import io
 import os
 import sys
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
@@ -46,6 +50,8 @@ sys.path.insert(0, str(ROOT))
 from pipespacing.analyze import analyze  # noqa: E402
 from pipespacing.depth import INDOOR, OUTDOOR, DepthAnythingMetric  # noqa: E402
 from pipespacing.detector import load_detector  # noqa: E402
+from pipespacing.frames import read_video  # noqa: E402
+from pipespacing.gap_report import MODES, GapOptions, analyze_gap_frames, analyze_gap_image  # noqa: E402
 from pipespacing.labels import IMAGES, load_labels, save_labels  # noqa: E402
 
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
@@ -53,6 +59,8 @@ ALLOWED_ORIGIN_REGEX = os.environ.get("ALLOWED_ORIGIN_REGEX") or None
 ENABLE_REVIEW = os.environ.get("ENABLE_REVIEW", "1") != "0"
 MAX_UPLOAD_MB = float(os.environ.get("MAX_UPLOAD_MB", 15))
 MAX_SIDE = int(os.environ.get("MAX_SIDE", 1600))
+MAX_VIDEO_FRAMES = int(os.environ.get("MAX_VIDEO_FRAMES", 150))
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".webm"}
 
 app = FastAPI(title="PipeSpacing API")
 if ALLOWED_ORIGINS or ALLOWED_ORIGIN_REGEX:
@@ -134,6 +142,68 @@ async def analyze_endpoint(
     if a.depth is not None:
         out["depth_image_base64"] = b64_jpeg(depth_preview(a.depth))
     return out
+
+
+@app.post("/api/gap")
+async def gap_endpoint(
+    file: UploadFile = File(...),
+    mode: str = Form("auto"),                 # auto | cylinder | pipe_od | distance | fixed | px
+    od_mm: Optional[float] = Form(None),
+    distance_mm: Optional[float] = Form(None),
+    mm_per_px: Optional[float] = Form(None),
+    focal_px: Optional[float] = Form(None),
+    hfov_deg: float = Form(65.0),
+    gap: str = Form("any"),                   # dark | bright | any
+    min_gap_mm: Optional[float] = Form(None),
+    top_k: int = Form(5),
+    stride: int = Form(1),
+):
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"file larger than {MAX_UPLOAD_MB:g} MB")
+    if mode not in MODES:
+        raise HTTPException(400, f"mode must be one of {', '.join(MODES)}")
+    if gap not in ("dark", "bright", "any"):
+        raise HTTPException(400, "gap must be dark, bright or any")
+    opts = GapOptions(
+        mode=mode, od_mm=od_mm or None, distance_mm=distance_mm or None, mm_per_px=mm_per_px or None,
+        focal_px=focal_px or None, hfov_deg=hfov_deg, min_gap_mm=min_gap_mm or None,
+        gap_darker={"dark": True, "bright": False}.get(gap), max_side=MAX_SIDE,
+    )
+
+    suffix = Path(file.filename or "").suffix.lower()
+    is_video = suffix in VIDEO_EXT or (file.content_type or "").startswith("video/")
+    if is_video:
+        rep = await run_in_threadpool(_gap_video, data, suffix or ".mp4", opts,
+                                      max(1, top_k), max(1, stride))
+    else:
+        try:
+            image = Image.open(io.BytesIO(data))
+            image.load()
+        except Exception:
+            raise HTTPException(400, "not an image or a supported video")
+        rep = await run_in_threadpool(analyze_gap_image, image, opts)
+
+    out = rep.to_dict()
+    out["kind"] = "video" if is_video else "image"
+    if rep.annotated is not None:
+        out["annotated_image_base64"] = b64_jpeg(rep.annotated)
+    return out
+
+
+def _gap_video(data: bytes, suffix: str, opts: GapOptions, top_k: int, stride: int):
+    """OpenCV reads video from a path, so spool the upload to a temp file."""
+    fd, path = tempfile.mkstemp(suffix=suffix)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        frames = read_video(path, stride=stride, max_frames=MAX_VIDEO_FRAMES)
+        try:
+            return analyze_gap_frames(frames, opts, top_k=top_k)
+        except FileNotFoundError:
+            raise HTTPException(400, "could not decode the video")
+    finally:
+        os.unlink(path)
 
 
 # --- Annotation review (local only: reads/writes data/ on this machine) ----------

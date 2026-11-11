@@ -10,3 +10,4 @@ pillow
 numpy
 requests
 pytest
+httpx            # FastAPI TestClient
