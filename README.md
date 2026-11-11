@@ -80,21 +80,31 @@ measure the gap between them in mm from one photo or a short video.
    peak near the predicted line, refined with a parabola fit. A line is
    fitted per edge for tilt, and the gap is measured perpendicular to the
    pipes (median after dropping rows beyond 3 MAD).
-3. **Scale** (`--mode auto` picks the best available):
+3. **Edge-model fit.** On a round pipe the gradient peak isn't the edge.
+   Brightness keeps rising past the rim (≈ √distance for flash light), so
+   every peak lands ~0.5 px *inside* its pipe. Each edge line is moved onto
+   the best fit of `blur_σ(bg | rim + k·√(d − x₀))` across all scanlines.
+   That's linear in (bg, rim, k), so each candidate is a 3×3 least-squares
+   solve. σ is refined by golden-section search, because a wrong σ shifts x₀
+   by ~0.4 px. Bias falls from ~0.5 px to ≤ 0.1 px for blur σ 0.8–3.
+   ([`edgefit.py`](pipespacing/edgefit.py), ~60 ms per image.)
+4. **Scale** (`--mode auto` picks the best available):
 
    | mode | needs | idea |
    |---|---|---|
    | `cylinder` | OD, all 4 edges, focal | edges are tangent rays: `d = R / sin(half-angle)` locates each axis in 3D, `gap = ‖A−B‖ − R₁ − R₂` |
+   | `cylinder_1` | OD, one whole pipe, focal | as above for the whole pipe; the cut-off pipe sits tangent to its inner edge at the same depth (e.g. far pipe out of frame mid-pan) |
    | `pipe_od` | OD, one pipe width | `mm/px = OD / width_px` (reads ~3.5 % low at 20 cm) |
    | `distance` | distance, focal | `mm/px = Z / f` |
    | `fixed` | mm/px | ruler at the same distance |
 
    A guessed focal length (EXIF or assumed HFOV) costs `cylinder` only
    ~0.9 % for a 15 % focal error at 25 cm, because the error mostly cancels.
-4. **Video.** Every frame gets a 0–1 score: edge acuity (peak gradient ÷
+5. **Video.** Every frame gets a 0–1 score: edge acuity (peak gradient ÷
    brightness step, ~1/(2.5σ) for blur σ), Immerkær noise estimate,
    clipped pixels, edge strength, centring, scanline consistency, and
-   coverage. The gap is the median over the top-K frames.
+   coverage. Frames are scored with the fast peak edges, and only the top-K
+   are re-measured with the edge fit. The gap is their median.
 
 ```powershell
 python scan_gap.py clip.mp4 --od-mm 60.3 --gap dark --min-gap-mm 25
@@ -103,10 +113,45 @@ python scan_gap.py photos\ --mm-per-px 0.12
 ```
 
 Outputs go to `runs/gap/`: annotated frames, `results.csv`, `frames/<video>.csv`
-and `summary.json`. Tests use a synthetic renderer (`pipespacing/synth.py`)
-with exact ground truth. On flat-shaded edges the error is under 0.1 px. On
-shaded (round) pipes the gap reads +0.4–0.7 px wide, because blur pulls the
-gradient peak toward the steep rim.
+and `summary.json`.
+
+### Accuracy
+
+`pipeline/eval_gap.py --synthetic` renders 117 perspective-correct test
+images and scores them. Each one ray-casts two 3D cylinders under flash
+light, with gaps of 5–30 mm at 20–34 cm, 60.3 mm pipes and f = 700 px.
+Three views where the near pipe hides the gap are skipped. The true gap is
+exact.
+
+| condition | n | MAE mm | bias mm | max abs err mm | MAPE % |
+|---|---|---|---|---|---|
+| clean | 12 | 0.043 | +0.035 | 0.139 | 0.6 |
+| blur σ 2.2 | 12 | 0.052 | +0.046 | 0.124 | 0.6 |
+| noise σ 9 | 12 | 0.070 | +0.015 | 0.156 | 0.5 |
+| dim | 12 | 0.059 | +0.048 | 0.158 | 0.7 |
+| pan 35 mm | 12 | 0.038 | +0.023 | 0.092 | 0.4 |
+| roll 6° | 12 | 0.040 | +0.038 | 0.068 | 0.4 |
+| depth step 30 mm | 9 | 0.097 | −0.001 | 0.246 | 0.6 |
+| mixed OD (48.3 / 60.3) | 12 | 0.045 | +0.045 | 0.129 | 0.6 |
+| focal guessed −15 % | 12 | 0.184 | +0.184 | 0.508 | 1.3 |
+| focal guessed +15 % | 12 | 0.095 | −0.057 | 0.292 | 0.7 |
+| **all** | **117** | **0.071** | **+0.039** | **0.508** | **0.6** |
+
+0 failures. These are *synthetic* numbers: they test the geometry and the
+edge model, not real-world optics (lens distortion, specular highlights,
+textured backgrounds). The largest real-world error source left is the
+focal length, so calibrate it (checkerboard) or use EXIF.
+
+**Your own clips.** Film two pipes or tubes at a few gaps you've measured
+with calipers (e.g. 5 / 10 / 20 mm) from 20–35 cm, gap near the centre,
+with and without flash. List them in a manifest and run:
+
+```powershell
+# my_clips/manifest.csv
+# file,true_gap_mm,condition,od_mm,focal_px,gap
+# gap10_flash.mp4,10.0,flash,60.3,1450,dark
+python pipeline\eval_gap.py my_clips\manifest.csv
+```
 
 ## Setup
 
@@ -156,8 +201,8 @@ the included `Dockerfile`. Step-by-step instructions are in [DEPLOY.md](DEPLOY.m
 
 ```
 pipespacing/     geometry.py (camera, pipes, spacing) · depth.py · detector.py · analyze.py · labels.py
-                 gap.py · scale.py · frames.py · gap_report.py · synth.py (close-range gap)
-pipeline/        collect_images.py · autolabel.py · train.py
+                 gap.py · edgefit.py · scale.py · frames.py · gap_report.py · synth.py (close-range gap)
+pipeline/        collect_images.py · autolabel.py · train.py · eval_gap.py (gap accuracy)
 backend/main.py  FastAPI: /api/analyze, /api/labels, serves frontend/
 frontend/        index.html (inspection) · gap.html (gap gauge) · review.html (annotation review)
 scan.py          batch CLI (rack spacing)
