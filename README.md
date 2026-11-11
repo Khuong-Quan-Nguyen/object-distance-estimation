@@ -67,6 +67,47 @@ can pass `--focal-px` from a calibration.
 checks each mode recovers the true spacing (including a depth map that
 reads 20 % short, which `fused` corrects).
 
+## Close-range gap gauge
+
+A second mode for close-ups (about 15–50 cm) of **two** parallel pipes:
+measure the gap between them in mm from one photo or a short video.
+
+1. **Edges.** CLAHE + Canny (thresholds adapt to each image) + Hough to find
+   the near-vertical pipe edges. The gap is the edge pair either side of
+   centre, or with `--gap dark|bright`, the matching pair nearest centre, so
+   a pipe crossing the centre during a pan isn't mistaken for the gap.
+2. **Sub-pixel.** About 80 scanlines. Each edge is the strongest gradient
+   peak near the predicted line, refined with a parabola fit. A line is
+   fitted per edge for tilt, and the gap is measured perpendicular to the
+   pipes (median after dropping rows beyond 3 MAD).
+3. **Scale** (`--mode auto` picks the best available):
+
+   | mode | needs | idea |
+   |---|---|---|
+   | `cylinder` | OD, all 4 edges, focal | edges are tangent rays: `d = R / sin(half-angle)` locates each axis in 3D, `gap = |A−B| − R₁ − R₂` |
+   | `pipe_od` | OD, one pipe width | `mm/px = OD / width_px` (reads ~3.5 % low at 20 cm) |
+   | `distance` | distance, focal | `mm/px = Z / f` |
+   | `fixed` | mm/px | ruler at the same distance |
+
+   A guessed focal length (EXIF or assumed HFOV) costs `cylinder` only
+   ~0.9 % for a 15 % focal error at 25 cm, because the error mostly cancels.
+4. **Video.** Every frame gets a 0–1 score: edge acuity (peak gradient ÷
+   brightness step, ~1/(2.5σ) for blur σ), Immerkær noise estimate,
+   clipped pixels, edge strength, centring, scanline consistency, and
+   coverage. The gap is the median over the top-K frames.
+
+```powershell
+python scan_gap.py clip.mp4 --od-mm 60.3 --gap dark --min-gap-mm 25
+python scan_gap.py photos\ --mm-per-px 0.12
+# browser: http://localhost:8010/gap.html
+```
+
+Outputs go to `runs/gap/`: annotated frames, `results.csv`, `frames/<video>.csv`
+and `summary.json`. Tests use a synthetic renderer (`pipespacing/synth.py`)
+with exact ground truth. On flat-shaded edges the error is under 0.1 px. On
+shaded (round) pipes the gap reads +0.4–0.7 px wide, because blur pulls the
+gradient peak toward the steep rim.
+
 ## Setup
 
 Everything installs inside the project folder.
@@ -115,10 +156,12 @@ the included `Dockerfile`. Step-by-step instructions are in [DEPLOY.md](DEPLOY.m
 
 ```
 pipespacing/     geometry.py (camera, pipes, spacing) · depth.py · detector.py · analyze.py · labels.py
+                 gap.py · scale.py · frames.py · gap_report.py · synth.py (close-range gap)
 pipeline/        collect_images.py · autolabel.py · train.py
 backend/main.py  FastAPI: /api/analyze, /api/labels, serves frontend/
-frontend/        index.html (inspection) · review.html (annotation review)
-scan.py          batch CLI
+frontend/        index.html (inspection) · gap.html (gap gauge) · review.html (annotation review)
+scan.py          batch CLI (rack spacing)
+scan_gap.py      close-range gap CLI (photos / video)
 Dockerfile       API image (CPU) for Hugging Face Spaces / Render / Railway
 vercel.json      static frontend deploy (scripts/vercel-build.sh writes config.js)
 tests/           geometry unit tests
