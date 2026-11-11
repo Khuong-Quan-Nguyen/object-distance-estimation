@@ -75,6 +75,7 @@ class Selection:
     n_scored: int
     gap_px: Optional[float]        # median over the best frames
     gap_spread_px: Optional[float]  # max - min over the best frames
+    all: List[FrameScore] = field(default_factory=list)  # every frame, in input order
 
 
 def _saturate(x: float, half: float) -> float:
@@ -173,6 +174,7 @@ def select_frames(frames: Iterable, top_k: int = 5, cfg: FrameConfig | None = No
         n_scored=len(scores),
         gap_px=float(np.median(gaps)) if gaps else None,
         gap_spread_px=float(max(gaps) - min(gaps)) if gaps else None,
+        all=scores,
     )
 
 
