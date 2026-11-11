@@ -54,3 +54,8 @@ def test_gap_rejects_bad_options(data):
 def test_gap_rejects_non_image():
     r = client.post("/api/gap", files={"file": ("x.png", b"not an image", "image/png")})
     assert r.status_code == 400
+
+
+def test_gap_page_is_served():
+    r = client.get("/gap.html")
+    assert r.status_code == 200 and "/api/gap" in r.text

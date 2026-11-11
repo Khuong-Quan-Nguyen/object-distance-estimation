@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PipeSpacing — Gap Gauge</title>
+<style>
+  :root {
+    --bg: #0b1418;
+    --bg-grid: #0f1c22;
+    --panel: #101c22;
+    --line: #1d3038;
+    --cyan: #4fd6c4;
+    --amber: #e8a23a;
+    --red: #e8503c;
+    --text: #d7e4e2;
+    --text-dim: #6f8a87;
+    --bar-dim: #2c4850;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 28px 28px;
+    color: var(--text);
+    font-family: 'Courier New', ui-monospace, monospace;
+    min-height: 100vh;
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+    padding: 24px 40px;
+    display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; color: var(--cyan); font-weight: 600; }
+  header h1 span { color: var(--amber); }
+  header .meta { font-size: 11px; color: var(--text-dim); letter-spacing: 0.05em; }
+  header a { color: var(--amber); }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 40px; }
+  .panel { border: 1px solid var(--line); background: var(--panel); padding: 24px; margin-bottom: 24px; }
+  .panel-label {
+    font-size: 10px; letter-spacing: 0.15em; color: var(--text-dim); text-transform: uppercase;
+    margin-bottom: 14px; border-bottom: 1px dashed var(--line); padding-bottom: 8px;
+  }
+  .drop-zone { border: 1px dashed var(--line); padding: 40px 20px; text-align: center; cursor: pointer; transition: border-color 0.15s ease; }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--cyan); }
+  .drop-zone p { margin: 6px 0; color: var(--text-dim); font-size: 13px; }
+  .drop-zone .icon { font-size: 28px; color: var(--cyan); margin-bottom: 10px; }
+  input[type=file] { display: none; }
+  .controls { display: flex; gap: 18px; align-items: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  .controls .hidden { display: none; }
+  label.fl { font-size: 11px; color: var(--text-dim); letter-spacing: 0.05em; display: block; margin-bottom: 4px; }
+  input[type=number], select {
+    background: var(--bg); border: 1px solid var(--line); color: var(--text);
+    padding: 6px 10px; font-family: inherit; width: 120px;
+  }
+  select { width: 170px; }
+  button {
+    background: transparent; border: 1px solid var(--cyan); color: var(--cyan);
+    padding: 10px 22px; font-family: inherit; letter-spacing: 0.08em; text-transform: uppercase;
+    font-size: 12px; cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+  }
+  button:hover:not(:disabled) { background: var(--cyan); color: var(--bg); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .hint { font-size: 11px; color: var(--text-dim); margin-top: 12px; line-height: 1.6; }
+
+  .result { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; align-items: start; }
+  .result img { width: 100%; border: 1px solid var(--line); display: block; }
+  .cap { font-size: 10px; color: var(--text-dim); margin-top: 6px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .hero .v { font-size: 44px; color: var(--cyan); line-height: 1.1; }
+  .hero .v.red { color: var(--red); }
+  .hero .k { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-top: 4px; }
+  .flag { color: var(--red); font-size: 12px; margin-top: 8px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12px; margin: 20px 0 0; }
+  dt { color: var(--text-dim); text-transform: uppercase; font-size: 10px; letter-spacing: 0.08em; padding-top: 2px; }
+  dd { margin: 0; }
+  .note { font-size: 11px; color: var(--amber); margin-top: 14px; line-height: 1.5; }
+  @media (max-width: 800px) {
+    .result { grid-template-columns: 1fr; }
+    main { padding: 20px 16px; } header { padding: 20px 16px; }
+  }
+
+  .chart { position: relative; }
+  .chart svg { width: 100%; height: 180px; display: block; overflow: visible; }
+  .chart .axis { stroke: var(--line); }
+  .chart .tick { fill: var(--text-dim); font-size: 10px; font-family: inherit; }
+  .chart rect.hit { fill: transparent; }
+  .chart .fail { fill: var(--text-dim); }
+  .tip {
+    position: absolute; pointer-events: none; background: #0a1216; border: 1px solid var(--line);
+    padding: 6px 9px; font-size: 11px; line-height: 1.5; white-space: nowrap; display: none; z-index: 2;
+  }
+  .tip b { color: var(--text); font-weight: 400; }
+  .tip span { color: var(--text-dim); }
+
+  .table-wrap { overflow-x: auto; margin-top: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--text-dim); font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }
+  td.cyan { color: var(--cyan); }
+  .status { font-size: 12px; color: var(--text-dim); margin-top: 14px; }
+  .status.error { color: var(--red); }
+  footer { text-align: center; font-size: 10px; color: var(--text-dim); padding: 30px; letter-spacing: 0.05em; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pipe<span>Spacing</span> // gap gauge</h1>
+  <div class="meta"><span id="apiState">api: checking…</span> · <a href="index.html">← rack inspection</a></div>
+</header>
+
+<main>
+
+  <div class="panel">
+    <div class="panel-label">01 — Close-up photo or video of two pipes</div>
+    <div class="drop-zone" id="dropZone">
+      <div class="icon">⇹</div>
+      <p id="dropText">drop a photo or a short video, or click to browse</p>
+      <p style="font-size:11px;">keep the gap near the centre · pipes roughly vertical · video: every frame is scored, the best ones are combined</p>
+    </div>
+    <input type="file" id="fileInput" accept="image/*,video/*">
+
+    <div class="controls">
+      <div>
+        <label class="fl" for="mode">SCALE</label>
+        <select id="mode">
+          <option value="auto">auto (best available)</option>
+          <option value="cylinder">cylinder model (OD)</option>
+          <option value="pipe_od">pipe OD ratio</option>
+          <option value="distance">camera distance</option>
+          <option value="fixed">mm per pixel</option>
+          <option value="px">pixels only</option>
+        </select>
+      </div>
+      <div data-for="auto cylinder pipe_od">
+        <label class="fl" for="od">PIPE OD</label>
+        <select id="od"></select>
+      </div>
+      <div data-for="auto distance">
+        <label class="fl" for="distance">DISTANCE (mm)</label>
+        <input type="number" id="distance" placeholder="e.g. 250">
+      </div>
+      <div data-for="auto fixed">
+        <label class="fl" for="mmpx">MM / PIXEL</label>
+        <input type="number" id="mmpx" step="0.001" placeholder="e.g. 0.12">
+      </div>
+      <div data-for="auto cylinder distance">
+        <label class="fl" for="focal">FOCAL (px)</label>
+        <input type="number" id="focal" placeholder="EXIF / HFOV">
+      </div>
+      <div data-for="auto cylinder distance">
+        <label class="fl" for="hfov">HFOV (°)</label>
+        <input type="number" id="hfov" value="65">
+      </div>
+      <div>
+        <label class="fl" for="gap">GAP LOOKS</label>
+        <select id="gap">
+          <option value="dark">darker than pipes</option>
+          <option value="bright">brighter than pipes</option>
+          <option value="any">don't know</option>
+        </select>
+      </div>
+      <div>
+        <label class="fl" for="minGap">MIN GAP (mm)</label>
+        <input type="number" id="minGap" value="25">
+      </div>
+      <div>
+        <label class="fl" for="topk">BEST FRAMES</label>
+        <input type="number" id="topk" value="5" min="1">
+      </div>
+      <button id="runBtn" disabled>Measure</button>
+    </div>
+    <div class="hint" id="modeHint"></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="panel" id="resultPanel" style="display:none;">
+    <div class="panel-label" id="resultLabel">02 — Result</div>
+    <div class="result">
+      <div><img id="resultImg" alt="annotated frame"><div class="cap" id="imgCap">gap edges (cyan / red) · pipe outer edges (amber)</div></div>
+      <div>
+        <div class="hero"><div class="v" id="heroV">—</div><div class="k" id="heroK">gap</div></div>
+        <div class="flag" id="flag" style="display:none;"></div>
+        <dl id="facts"></dl>
+        <div class="note" id="note" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="framesPanel" style="display:none;">
+    <div class="panel-label" id="framesLabel">03 — Frame quality</div>
+    <div class="chart" id="chart"><svg id="chartSvg" role="img" aria-label="frame quality score per frame"></svg><div class="tip" id="tip"></div></div>
+    <div class="cap">quality score per scored frame · <span style="color:var(--cyan)">■</span> frames used for the measurement · ▪ below the axis = no gap found</div>
+    <div class="table-wrap">
+      <table id="bestTable">
+        <thead><tr><th>Rank</th><th>Frame</th><th>Score</th><th>Gap px</th><th>Gap mm</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  close-range gap gauge · edges: canny + hough, sub-pixel scanlines · mm: cylinder tangent model / OD / distance / calibration
+</footer>
+
+<script src="config.js"></script>
+<script>
+const API_MISSING = window.PIPESPACING_API === null;
+const API = (window.PIPESPACING_API || '').replace(/\/$/, '');
+const NPS = [['none', ''], ['1/2"', 21.3], ['3/4"', 26.7], ['1"', 33.4], ['1-1/2"', 48.3], ['2"', 60.3],
+             ['3"', 88.9], ['4"', 114.3], ['6"', 168.3]];
+const HINTS = {
+  auto: 'auto: cylinder model if an OD is set and both pipes are fully in view, then OD ratio, then distance, then mm/px.',
+  cylinder: 'cylinder: each pipe\'s two edges are tangent rays; their angle locates the pipe in 3D. exact at close range, needs both pipes fully in view.',
+  pipe_od: 'OD ratio: mm/px = OD / pipe width in px. simple, but reads a few % low at 20-30 cm.',
+  distance: 'distance: mm/px = distance / focal length. measure from the lens to the front of the pipes.',
+  fixed: 'mm/px: photograph a ruler at the same distance and divide.',
+  px: 'pixels only: no conversion.',
+};
+const $ = (id) => document.getElementById(id);
+
+NPS.forEach(([k, v]) => {
+  const o = document.createElement('option');
+  o.value = v; o.textContent = v ? `${k} NPS · ${v} mm` : 'none';
+  if (k === '2"') o.selected = true;
+  $('od').appendChild(o);
+});
+
+function syncMode() {
+  const m = $('mode').value;
+  document.querySelectorAll('[data-for]').forEach(el =>
+    el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(m)));
+  $('modeHint').textContent = HINTS[m];
+}
+$('mode').addEventListener('change', syncMode);
+syncMode();
+
+let file = null;
+$('dropZone').addEventListener('click', () => $('fileInput').click());
+$('dropZone').addEventListener('dragover', (e) => { e.preventDefault(); $('dropZone').classList.add('dragover'); });
+$('dropZone').addEventListener('dragleave', () => $('dropZone').classList.remove('dragover'));
+$('dropZone').addEventListener('drop', (e) => {
+  e.preventDefault(); $('dropZone').classList.remove('dragover'); setFile(e.dataTransfer.files[0]);
+});
+$('fileInput').addEventListener('change', (e) => setFile(e.target.files[0]));
+
+function setFile(f) {
+  file = f && (f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|m4v|webm)$/i.test(f.name)) ? f : null;
+  $('dropText').textContent = file ? `selected: ${file.name} (${(file.size / 1e6).toFixed(1)} MB)` : 'not an image or video — try another file';
+  $('runBtn').disabled = !file;
+  setStatus('');
+}
+
+function setStatus(text, error = false) {
+  $('status').textContent = text;
+  $('status').className = error ? 'status error' : 'status';
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = (v, d = 1, unit = '') => v == null ? '—' : `${v.toFixed(d)}${unit}`;
+
+$('runBtn').addEventListener('click', async () => {
+  if (API_MISSING) return setStatus('this deployment has no API connected yet (PIPESPACING_API is not set).', true);
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('mode', $('mode').value);
+  const add = (k, id) => { const v = $(id).value; if (v !== '' && !$(id).closest('.hidden')) fd.append(k, v); };
+  add('od_mm', 'od'); add('distance_mm', 'distance'); add('mm_per_px', 'mmpx');
+  add('focal_px', 'focal'); add('hfov_deg', 'hfov'); add('min_gap_mm', 'minGap'); add('top_k', 'topk');
+  fd.append('gap', $('gap').value);
+
+  $('runBtn').disabled = true;
+  const isVideo = file.type.startsWith('video/');
+  setStatus(isVideo ? 'scoring video frames… (a few seconds per 100 frames)' : 'measuring…');
+  try {
+    const res = await fetch(`${API}/api/gap`, { method: 'POST', body: fd });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `server returned ${res.status}`);
+    render(await res.json());
+    setStatus('');
+  } catch (err) {
+    setStatus(`error: ${err.message}`, true);
+  }
+  $('runBtn').disabled = false;
+});
+
+function render(d) {
+  $('resultPanel').style.display = 'block';
+  $('resultLabel').textContent = `02 — Result · ${file.name}`;
+  if (d.annotated_image_base64) $('resultImg').src = `data:image/jpeg;base64,${d.annotated_image_base64}`;
+  $('imgCap').textContent = d.kind === 'video'
+    ? `best frame #${d.best_index} · gap edges (cyan / red) · pipe outer edges (amber)`
+    : 'gap edges (cyan / red) · pipe outer edges (amber)';
+
+  const hero = $('heroV');
+  if (!d.ok) {
+    hero.textContent = 'no gap'; hero.className = 'v red';
+    $('heroK').textContent = d.reason;
+  } else if (d.gap_mm != null) {
+    hero.textContent = `${d.gap_mm.toFixed(1)} mm`; hero.className = d.flagged ? 'v red' : 'v';
+    $('heroK').textContent = `gap · ${d.method}${d.kind === 'video' ? ` · median of ${d.best_frames.length} frames` : ''}`;
+  } else {
+    hero.textContent = `${d.gap_px.toFixed(1)} px`; hero.className = 'v';
+    $('heroK').textContent = 'gap · no scale given';
+  }
+  $('flag').style.display = d.flagged ? 'block' : 'none';
+  $('flag').textContent = d.flagged ? `⚠ below the ${$('minGap').value} mm minimum` : '';
+
+  const facts = d.ok ? [
+    ['gap (px)', `${fmt(d.gap_px, 1)} ± ${fmt(d.gap_std_px, 2)}`],
+    ['mm / px', fmt(d.mm_per_px, 4)],
+    ['pipe tilt', fmt(d.tilt_deg, 1, '°')],
+    ['depth L / R', d.left_depth_mm != null ? `${d.left_depth_mm.toFixed(0)} / ${d.right_depth_mm.toFixed(0)} mm` : '—'],
+    ['focal', `${fmt(d.focal_px, 0, ' px')} (${esc(d.focal_source)})`],
+    ...(d.kind === 'video' ? [['frames', `${d.n_frames} scored`], ['spread', fmt(d.gap_spread_mm, 2, ' mm')]] : []),
+  ] : [];
+  $('facts').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('note').style.display = d.note ? 'block' : 'none';
+  $('note').textContent = d.note ? `note: ${d.note}` : '';
+
+  if (d.kind === 'video' && d.frames.length) renderFrames(d);
+  else $('framesPanel').style.display = 'none';
+}
+
+function renderFrames(d) {
+  $('framesPanel').style.display = 'block';
+  $('framesLabel').textContent = `03 — Frame quality · ${d.n_frames} frames scored`;
+  const best = new Set(d.best_frames.map(f => f.index));
+  const svg = $('chartSvg');
+  const W = svg.clientWidth || 800, H = 180, padL = 30, padB = 22, padT = 8;
+  const n = d.frames.length, slot = (W - padL) / n;
+  const gapPx = slot > 6 ? 2 : (slot > 3 ? 1 : 0);
+  const bw = Math.max(1, slot - gapPx);
+  const y = (s) => padT + (1 - s) * (H - padT - padB);
+  const base = y(0);
+
+  let out = '';
+  [0, 0.5, 1].forEach(t => {
+    out += `<line class="axis" x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke-dasharray="${t ? '2 4' : ''}"/>`;
+    out += `<text class="tick" x="${padL - 6}" y="${y(t) + 3}" text-anchor="end">${t}</text>`;
+  });
+  const step = Math.max(1, Math.ceil(n / 8));
+  d.frames.forEach((f, i) => {
+    const x = padL + i * slot + gapPx / 2;
+    if (i % step === 0) out += `<text class="tick" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${f.index}</text>`;
+    const h = Math.max(0, base - y(f.score));
+    const r = Math.min(4, bw / 2, h);
+    out += `<g data-i="${i}"><rect class="hit" x="${padL + i * slot}" y="${padT}" width="${slot}" height="${H - padT - padB + 8}"/>`;
+    if (f.ok) {
+      // rounded data-end at the top, square at the baseline
+      out += `<path class="bar-p" d="M${x},${base} V${base - h + r} Q${x},${base - h} ${x + r},${base - h} H${x + bw - r} Q${x + bw},${base - h} ${x + bw},${base - h + r} V${base} Z"
+               fill="${best.has(f.index) ? 'var(--cyan)' : 'var(--bar-dim)'}"/>`;
+    } else {
+      out += `<rect class="fail" x="${x}" y="${base + 2}" width="${bw}" height="3"/>`;
+    }
+    out += '</g>';
+  });
+  svg.innerHTML = out;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const tip = $('tip');
+  svg.querySelectorAll('g[data-i]').forEach(g => {
+    g.addEventListener('mouseenter', () => {
+      const f = d.frames[+g.dataset.i];
+      g.querySelectorAll('path').forEach(p => p.style.opacity = 0.75);
+      tip.innerHTML = `<b>frame ${f.index}</b>${best.has(f.index) ? ' <span>· used</span>' : ''}<br>`
+        + (f.ok ? `<span>score</span> <b>${f.score.toFixed(3)}</b><br><span>gap</span> <b>${f.gap_px.toFixed(1)} px</b>`
+                : `<span>${esc(f.reason || 'no gap')}</span>`);
+      tip.style.display = 'block';
+    });
+    g.addEventListener('mousemove', (e) => {
+      const box = $('chart').getBoundingClientRect();
+      const x = e.clientX - box.left, flip = x > box.width - 180;
+      tip.style.left = `${flip ? x - tip.offsetWidth - 12 : x + 12}px`;
+      tip.style.top = `${Math.max(0, e.clientY - box.top - 50)}px`;
+    });
+    g.addEventListener('mouseleave', () => {
+      g.querySelectorAll('path').forEach(p => p.style.opacity = '');
+      tip.style.display = 'none';
+    });
+  });
+
+  $('bestTable').querySelector('tbody').innerHTML = d.best_frames.map((f, k) => `
+    <tr><td>${k + 1}</td><td>#${f.index}</td><td class="cyan">${f.score.toFixed(3)}</td>
+    <td>${fmt(f.gap_px, 1)}</td><td>${fmt(f.gap_mm, 2)}</td></tr>`).join('');
+}
+
+async function checkApi(attempt = 0) {
+  const el = $('apiState');
+  if (API_MISSING) { el.textContent = 'api: not configured'; el.style.color = 'var(--red)'; return; }
+  try {
+    const r = await fetch(`${API}/api/health`);
+    if (!r.ok) throw new Error(r.status);
+    el.textContent = 'api: ready'; el.style.color = 'var(--cyan)';
+  } catch {
+    el.textContent = 'api: waking up…'; el.style.color = 'var(--amber)';
+    if (attempt < 30) setTimeout(() => checkApi(attempt + 1), 10000);
+    else { el.textContent = 'api: unreachable'; el.style.color = 'var(--red)'; }
+  }
+}
+checkApi();
+</script>
+</body>
+</html>
