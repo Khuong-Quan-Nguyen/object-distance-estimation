@@ -13,16 +13,18 @@ centre. The steps:
    strongest horizontal-gradient peak near each predicted edge, then refine
    it with a parabola fit. A straight line is fitted through each edge's
    points, and that gives the tilt.
+3b. **Edge-model fit** (``edge_model="fit"``, default). Gradient peaks sit
+   ~0.5 px inside a round pipe because its brightness keeps rising past
+   the rim. Each edge line is shifted onto the best fit of a physical edge
+   profile (see ``edgefit``). Bias drops to <= ~0.15 px.
 4. **Gap.** Per scanline ``(x_right - x_left) * cos(tilt)``, which is the
    width perpendicular to the pipes. Outlier rows are dropped (median ± 3 MAD)
    and the result is reported as median and spread.
 
 Everything is in pixels. Converting to millimetres is a separate step.
 
-Known bias: on shaded (cylindrical) pipes the brightness rises steeply just
-inside the rim, and blur shifts the gradient peak a little toward it. On
-synthetic images that reads the gap ~0.4-0.7 px wide (blur sigma 1-3).
-Flat-shaded edges are exact.
+With ``edge_model="peak"`` (faster, used to score video frames) shaded
+pipes read the gap ~0.4-0.7 px wide; flat-shaded edges are exact either way.
 """
 
 from __future__ import annotations
@@ -34,11 +36,14 @@ from typing import List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from .edgefit import edge_shift
+
 
 @dataclass
 class GapConfig:
     clahe_clip: float = 2.0
-    blur_sigma: float = 1.5
+    blur_sigma: float = 1.5             # smoothing before Canny (edge detection)
+    refine_sigma: float = 1.5           # smoothing before the sub-pixel gradient
     canny_high_frac: float = 0.5        # Canny high = this x the 99.5th-pct gradient
     canny_low_ratio: float = 0.4        # Canny low = this x high
     canny_high_min: float = 30.0        # floor, so pure noise gives no edges
@@ -56,6 +61,9 @@ class GapConfig:
     # the matching edge pair closest to centre is used, so a pipe crossing the
     # centre is not mistaken for the gap.
     gap_darker: Optional[bool] = None
+    edge_model: str = "fit"             # "fit" (unbiased on round pipes) | "peak" (fast)
+    fit_in_px: float = 10.0             # edge-fit window into the pipe
+    fit_out_px: float = 8.0             # edge-fit window away from the pipe
 
 
 @dataclass
@@ -115,7 +123,7 @@ def _detection_image(gray: np.ndarray, cfg: GapConfig) -> np.ndarray:
 
 def _gradient_x(gray: np.ndarray, cfg: GapConfig) -> np.ndarray:
     """Horizontal derivative in grey levels per pixel, on a lightly smoothed image."""
-    smooth = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), cfg.blur_sigma)
+    smooth = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), cfg.refine_sigma)
     return cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3) / 8.0
 
 
@@ -284,6 +292,15 @@ def measure_gap(image, cfg: GapConfig | None = None, center_x: float | None = No
     slope = (fl[0] + fr[0]) / 2
     cos_t = math.cos(math.atan(slope))
 
+    if cfg.edge_model == "fit":
+        # Gap side of each inner edge is bounded by half the gap.
+        half_gap = ((fr[0] - fl[0]) * y_mid + fr[1] - fl[1]) * cos_t / 2
+        out_px = max(1.5, min(cfg.fit_out_px, half_gap - 1.0))
+        sl = edge_shift(gray, fl, ys, cos_t, -1, out_px, cfg.fit_in_px)
+        sr = edge_shift(gray, fr, ys, cos_t, +1, out_px, cfg.fit_in_px)
+        xl, xr = xl + sl, xr + sr
+        fl, fr = (fl[0], fl[1] + sl), (fr[0], fr[1] + sr)
+
     both = ~np.isnan(xl) & ~np.isnan(xr)
     if both.sum() < cfg.min_valid_rows:
         return GapResult(False, f"only {int(both.sum())} usable scanlines")
@@ -306,18 +323,19 @@ def measure_gap(image, cfg: GapConfig | None = None, center_x: float | None = No
 
     # Outer edges give pipe widths: useful as a known-size scale reference.
     res.left_pipe_px, res.left_outer_x = _pipe_width(
-        gx, lines, left_i - 1, xl, ys, y_mid, cos_t, cfg, pr)
+        gray, gx, lines, left_i - 1, xl, ys, y_mid, cos_t, cfg, pr, pipe_side=+1)
     res.right_pipe_px, res.right_outer_x = _pipe_width(
-        gx, lines, right_i + 1, xr, ys, y_mid, cos_t, cfg, pl)
+        gray, gx, lines, right_i + 1, xr, ys, y_mid, cos_t, cfg, pl, pipe_side=-1)
     return res
 
 
-def _pipe_width(gx, lines: Sequence[EdgeLine], outer_i: int, inner_xs: np.ndarray,
-                ys: np.ndarray, y_mid: float, cos_t: float, cfg: GapConfig,
-                expected_polarity: int) -> Tuple[Optional[float], Optional[float]]:
+def _pipe_width(gray: np.ndarray, gx: np.ndarray, lines: Sequence[EdgeLine], outer_i: int,
+                inner_xs: np.ndarray, ys: np.ndarray, y_mid: float, cos_t: float, cfg: GapConfig,
+                expected_polarity: int, pipe_side: int) -> Tuple[Optional[float], Optional[float]]:
     """
     (width, outer edge x at the middle row) between a gap edge and the same
     pipe's outer edge, or (None, None) if that edge is not in view.
+    ``pipe_side`` is +1 when the pipe lies to the right of the outer edge.
     """
     if not 0 <= outer_i < len(lines):
         return None, None
@@ -328,5 +346,8 @@ def _pipe_width(gx, lines: Sequence[EdgeLine], outer_i: int, inner_xs: np.ndarra
     fit = _fit_line(ys, xo)
     if m.sum() < cfg.min_valid_rows or fit is None:
         return None, None
+    if cfg.edge_model == "fit":
+        shift = edge_shift(gray, fit, ys, cos_t, pipe_side, cfg.fit_out_px, cfg.fit_in_px)
+        xo, fit = xo + shift, (fit[0], fit[1] + shift)
     width = float(np.median(_robust(np.abs(inner_xs[m] - xo[m]) * cos_t)))
     return width, fit[0] * y_mid + fit[1]

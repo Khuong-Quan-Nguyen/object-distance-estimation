@@ -205,7 +205,7 @@ def analyze_gap_frames(frames: Iterable, opts: GapOptions | None = None, top_k: 
     The result is the median over the top-K frames by quality score.
     """
     opts = opts or GapOptions()
-    kept: dict = {}
+    scales: dict = {}   # frame index -> working/original size
 
     def shrink_all():
         for i, item in enumerate(frames):
@@ -214,18 +214,25 @@ def analyze_gap_frames(frames: Iterable, opts: GapOptions | None = None, top_k: 
             s = min(1.0, opts.max_side / max(pil.size))
             if s < 1.0:
                 pil = pil.resize((round(pil.width * s), round(pil.height * s)), Image.LANCZOS)
-            kept[idx] = (pil.convert("RGB"), s)
-            yield idx, np.asarray(kept[idx][0])
+            scales[idx] = s
+            yield idx, np.asarray(pil.convert("RGB"))
 
-    sel = select_frames(shrink_all(), top_k, FrameConfig(gap=GapConfig(gap_darker=opts.gap_darker)))
+    # Score every frame with the fast peak edges; re-measure only the best with the edge fit.
+    score_cfg = FrameConfig(gap=GapConfig(gap_darker=opts.gap_darker, edge_model="peak"))
+    sel = select_frames(shrink_all(), top_k, score_cfg)
     rep = GapReport(ok=bool(sel.best), n_frames=sel.n_scored)
-    rep.frames = [_frame_row(f, kept[f.index][1]) for f in sel.all]
+    rep.frames = [_frame_row(f, scales[f.index]) for f in sel.all]
     if not sel.best:
         rep.reason = "no frame had a measurable gap"
         return rep
+    fit_cfg = GapConfig(gap_darker=opts.gap_darker)
+    for f in sel.best:
+        refined = measure_gap(f.image, fit_cfg)
+        if refined.ok:
+            f.gap = refined
 
     best = sel.best[0]
-    work, s = kept[best.index]
+    work, s = Image.fromarray(best.image), scales[best.index]
     cam, src = _camera(work, GapOptions(focal_px=opts.focal_px * s if opts.focal_px else None,
                                         hfov_deg=opts.hfov_deg))
     rep.focal_px, rep.focal_source, rep.best_index = cam.fx / s, src, best.index
@@ -233,13 +240,13 @@ def analyze_gap_frames(frames: Iterable, opts: GapOptions | None = None, top_k: 
     per_frame: List[Tuple[FrameScore, Optional[GapMM]]] = []
     notes = set()
     for f in sel.best:
-        mm, note = to_mm(f.gap, opts, cam, kept[f.index][1])
+        mm, note = to_mm(f.gap, opts, cam, scales[f.index])
         per_frame.append((f, mm))
         if note:
             notes.add(note)
     rep.note = "; ".join(sorted(notes))
 
-    rep.gap_px = float(np.median([f.gap.gap_px / kept[f.index][1] for f in sel.best]))
+    rep.gap_px = float(np.median([f.gap.gap_px / scales[f.index] for f in sel.best]))
     rep.gap_std_px = best.gap.gap_std_px / s
     rep.tilt_deg = best.gap.tilt_deg
     mms = [m for _, m in per_frame if m is not None]
@@ -249,7 +256,7 @@ def analyze_gap_frames(frames: Iterable, opts: GapOptions | None = None, top_k: 
                             med.left_depth_mm, med.right_depth_mm), opts)
         rep.gap_spread_mm = max(m.gap_mm for m in mms) - min(m.gap_mm for m in mms)
     rep.best_frames = [
-        {**_frame_row(f, kept[f.index][1]), "gap_mm": round(m.gap_mm, 3) if m else None}
+        {**_frame_row(f, scales[f.index]), "gap_mm": round(m.gap_mm, 3) if m else None}
         for f, m in per_frame
     ]
     suffix = f", median of {len(sel.best)} frames"

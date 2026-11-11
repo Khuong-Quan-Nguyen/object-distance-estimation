@@ -20,6 +20,7 @@ median over the top-K frames, which is steadier than any single frame.
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
@@ -59,6 +60,7 @@ class FrameScore:
     reason: str = ""
     metrics: Dict[str, float] = field(default_factory=dict)
     gap: Optional[GapResult] = None
+    image: Optional[np.ndarray] = field(default=None, repr=False)   # kept for the best frames only
 
     def to_dict(self) -> dict:
         return {
@@ -160,9 +162,19 @@ def select_frames(frames: Iterable, top_k: int = 5, cfg: FrameConfig | None = No
     """
     cfg = cfg or FrameConfig()
     scores: List[FrameScore] = []
+    top: list = []   # min-heap of (score, n, image): only the current top-K images stay in memory
     for i, item in enumerate(frames):
         idx, img = item if isinstance(item, tuple) else (i, item)
-        scores.append(score_frame(img, cfg, idx))
+        sc = score_frame(img, cfg, idx)
+        scores.append(sc)
+        if sc.ok:
+            entry = (sc.score, len(scores), img)
+            if len(top) < top_k:
+                heapq.heappush(top, entry)
+            elif entry[0] > top[0][0]:
+                heapq.heapreplace(top, entry)
+    for _, n, img in top:
+        scores[n - 1].image = np.asarray(img)
 
     ranked = sorted(scores, key=lambda s: s.score, reverse=True)
     best = [s for s in ranked[:top_k] if s.ok]
