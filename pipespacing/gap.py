@@ -77,6 +77,8 @@ class GapResult:
     right_edge_x: Optional[float] = None
     left_pipe_px: Optional[float] = None     # pipe widths, when outer edges are visible
     right_pipe_px: Optional[float] = None
+    left_outer_x: Optional[float] = None     # outer pipe edges at the middle row
+    right_outer_x: Optional[float] = None
     edge_strength: Optional[float] = None    # mean gradient at the gap edges
     rows: List[Tuple[float, float, float]] = field(default_factory=list)  # (y, x_left, x_right)
 
@@ -275,21 +277,28 @@ def measure_gap(image, cfg: GapConfig | None = None, center_x: float | None = No
     )
 
     # Outer edges give pipe widths: useful as a known-size scale reference.
-    res.left_pipe_px = _pipe_width(gx, lines, left_i - 1, xl, ys, y_mid, cos_t, cfg, pr)
-    res.right_pipe_px = _pipe_width(gx, lines, right_i + 1, xr, ys, y_mid, cos_t, cfg, pl)
+    res.left_pipe_px, res.left_outer_x = _pipe_width(
+        gx, lines, left_i - 1, xl, ys, y_mid, cos_t, cfg, pr)
+    res.right_pipe_px, res.right_outer_x = _pipe_width(
+        gx, lines, right_i + 1, xr, ys, y_mid, cos_t, cfg, pl)
     return res
 
 
 def _pipe_width(gx, lines: Sequence[EdgeLine], outer_i: int, inner_xs: np.ndarray,
                 ys: np.ndarray, y_mid: float, cos_t: float, cfg: GapConfig,
-                expected_polarity: int) -> Optional[float]:
-    """Width between a gap edge and the same pipe's outer edge, if that edge is in view."""
+                expected_polarity: int) -> Tuple[Optional[float], Optional[float]]:
+    """
+    (width, outer edge x at the middle row) between a gap edge and the same
+    pipe's outer edge, or (None, None) if that edge is not in view.
+    """
     if not 0 <= outer_i < len(lines):
-        return None
+        return None, None
     xo, _, po = _refine_edge(gx, lines[outer_i], ys, y_mid, cfg.search_px, cfg)
     if po != expected_polarity:
-        return None
+        return None, None
     m = ~np.isnan(xo) & ~np.isnan(inner_xs)
-    if m.sum() < cfg.min_valid_rows:
-        return None
-    return float(np.median(_robust(np.abs(inner_xs[m] - xo[m]) * cos_t)))
+    fit = _fit_line(ys, xo)
+    if m.sum() < cfg.min_valid_rows or fit is None:
+        return None, None
+    width = float(np.median(_robust(np.abs(inner_xs[m] - xo[m]) * cos_t)))
+    return width, fit[0] * y_mid + fit[1]
