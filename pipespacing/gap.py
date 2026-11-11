@@ -51,6 +51,11 @@ class GapConfig:
     min_edge_strength: float = 4.0      # grey levels per pixel at the edge
     min_valid_rows: int = 10
     min_gap_px: float = 2.0
+    # Is the gap darker (True) or brighter (False) than the pipes? None = unknown,
+    # then the gap is simply the nearest edge on each side of centre. With a hint,
+    # the matching edge pair closest to centre is used, so a pipe crossing the
+    # centre is not mistaken for the gap.
+    gap_darker: Optional[bool] = None
 
 
 @dataclass
@@ -173,10 +178,9 @@ def _refine_edge(gx: np.ndarray, line: EdgeLine, ys: np.ndarray, y_mid: float,
     xs = np.full(len(ys), np.nan)
     mags = np.full(len(ys), np.nan)
 
-    # Decide polarity from the gradient sum along the predicted line.
     xp = np.clip(np.rint(line.x_at(ys, y_mid)).astype(int), 0, w - 1)
     rows = ys.astype(int)
-    polarity = 1 if gx[rows, xp].sum() >= 0 else -1
+    polarity = _line_polarity(gx, line, ys, y_mid)
 
     for i, (y, x0) in enumerate(zip(rows, xp)):
         lo, hi = max(1, x0 - r), min(w - 2, x0 + r)
@@ -194,6 +198,32 @@ def _refine_edge(gx: np.ndarray, line: EdgeLine, ys: np.ndarray, y_mid: float,
         xs[i] = xi + float(np.clip(offset, -0.5, 0.5))
         mags[i] = peak
     return xs, mags, polarity
+
+
+def _line_polarity(gx: np.ndarray, line: EdgeLine, ys: np.ndarray, y_mid: float) -> int:
+    """+1 if intensity rises left-to-right across the edge, else -1."""
+    xp = np.clip(np.rint(line.x_at(ys, y_mid)).astype(int), 0, gx.shape[1] - 1)
+    return 1 if gx[ys.astype(int), xp].sum() >= 0 else -1
+
+
+def _pick_gap_edges(lines: Sequence[EdgeLine], gx: np.ndarray, ys: np.ndarray, y_mid: float,
+                    cx: float, gap_darker: Optional[bool]) -> Optional[Tuple[int, int]]:
+    """Indices of the (left, right) gap edges, or None."""
+    if gap_darker is None:
+        left = [i for i, ln in enumerate(lines) if ln.x_mid < cx]
+        right = [i for i, ln in enumerate(lines) if ln.x_mid > cx]
+        if not left or not right:
+            return None
+        return left[-1], right[0]   # lines are sorted by x
+
+    # Entering a dark gap, intensity falls: left edge polarity -1, right +1.
+    want = -1 if gap_darker else 1
+    pol = [_line_polarity(gx, ln, ys, y_mid) for ln in lines]
+    pairs = [(i, i + 1) for i in range(len(lines) - 1)
+             if pol[i] == want and pol[i + 1] == -want]
+    if not pairs:
+        return None
+    return min(pairs, key=lambda p: abs((lines[p[0]].x_mid + lines[p[1]].x_mid) / 2 - cx))
 
 
 def _fit_line(ys: np.ndarray, xs: np.ndarray) -> Optional[Tuple[float, float]]:
@@ -233,15 +263,13 @@ def measure_gap(image, cfg: GapConfig | None = None, center_x: float | None = No
     cx = (w - 1) / 2 if center_x is None else center_x
 
     lines = find_edge_lines(gray, cfg)
-    left_i = max((i for i, ln in enumerate(lines) if ln.x_mid < cx), default=None,
-                 key=lambda i: lines[i].x_mid)
-    right_i = min((i for i, ln in enumerate(lines) if ln.x_mid > cx), default=None,
-                  key=lambda i: lines[i].x_mid)
-    if left_i is None or right_i is None:
-        return GapResult(False, f"need an edge on both sides of centre, found {len(lines)} edge lines")
-
     gx = _gradient_x(gray, cfg)
     ys = np.linspace(cfg.scan_y[0] * (h - 1), cfg.scan_y[1] * (h - 1), cfg.n_scanlines)
+
+    pair = _pick_gap_edges(lines, gx, ys, y_mid, cx, cfg.gap_darker)
+    if pair is None:
+        return GapResult(False, f"no gap edge pair around centre ({len(lines)} edge lines)")
+    left_i, right_i = pair
     approx_gap = lines[right_i].x_mid - lines[left_i].x_mid
     window = min(cfg.search_px, max(1.0, approx_gap / 3))
 

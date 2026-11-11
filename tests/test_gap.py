@@ -58,6 +58,27 @@ def test_low_contrast_heavy_blur_still_detected():
     assert res.gap_px == pytest.approx(truth.gap_px, abs=1.0)
 
 
+def test_off_centre_gap_found_with_darkness_hint():
+    """When a pipe (not the gap) sits at the centre, the hint picks the real gap."""
+    img, truth = render_pipe_pair(SynthSpec(gap_px=30.0, gap_offset_px=-100.0, noise_sigma=3))
+    res = measure_gap(img, GapConfig(gap_darker=True))
+    assert res.ok, res.reason
+    assert res.gap_px == pytest.approx(truth.gap_px, abs=1.5)
+    assert (res.left_edge_x + res.right_edge_x) / 2 == pytest.approx(319.5 - 100.0, abs=1.5)
+
+    # Without the hint, the nearest-edges rule measures the right pipe instead.
+    naive = measure_gap(img)
+    assert naive.gap_px == pytest.approx(110.0, abs=2.0)
+
+
+def test_darkness_hint_on_bright_gap():
+    img, truth = render_pipe_pair(
+        SynthSpec(gap_px=30.0, gap_offset_px=90.0, background=210, pipe_level=(60, 120), noise_sigma=3))
+    res = measure_gap(img, GapConfig(gap_darker=False))
+    assert res.ok, res.reason
+    assert res.gap_px == pytest.approx(truth.gap_px, abs=1.5)
+
+
 def test_no_pipes_is_not_ok():
     rng = np.random.default_rng(0)
     img = np.clip(rng.normal(100, 6, (400, 640)), 0, 255).astype(np.uint8)
