@@ -86,28 +86,54 @@ def _axis_from_edges(x1: float, x2: float, radius: float, cam: Camera) -> Tuple[
     return d * math.sin(mid), d * math.cos(mid)
 
 
+def _axis_beside_ray(x_edge: float, radius: float, depth: float, side: int, cam: Camera) -> Tuple[float, float]:
+    """
+    Axis (X, Z) of a cylinder of ``radius`` that is tangent to the ray
+    through ``x_edge`` and lies on ``side`` (+1 = right of the ray), at axis
+    depth Z = ``depth``.
+    """
+    a = math.atan((x_edge - cam.cx) / cam.fx)
+    ux, uz = math.sin(a), math.cos(a)          # ray direction
+    nx, nz = side * uz, -side * ux             # unit normal toward that side
+    t = (depth - radius * nz) / uz             # B = t*u + R*n with B_z = depth
+    return t * ux + radius * nx, depth
+
+
 def cylinder_gap(res: GapResult, cam: Camera, od_mm: float,
                  right_od_mm: Optional[float] = None) -> GapMM:
     """
     Exact surface-to-surface gap between two round pipes. Pass ``right_od_mm``
     when the pipes differ. Assumes the pipes run roughly parallel to the
     image plane and the measured middle row is close to the principal point.
+
+    With all four edges in view both axes are located independently
+    (``method="cylinder"``). When one pipe's outer edge is out of frame, the
+    other pipe is located exactly and the cut-off pipe is placed tangent to
+    its inner edge at the same depth (``method="cylinder_1"``), which is
+    right for pipes on the same rack.
     """
-    edges = (res.left_outer_x, res.left_edge_x, res.right_edge_x, res.right_outer_x)
-    if any(e is None for e in edges):
-        raise ValueError("cylinder model needs all four pipe edges in view")
+    if res.left_edge_x is None or res.right_edge_x is None:
+        raise ValueError("no gap edges")
+    have_l, have_r = res.left_outer_x is not None, res.right_outer_x is not None
+    if not (have_l or have_r):
+        raise ValueError("cylinder model needs at least one pipe fully in view")
 
     # Undo in-plane tilt: a row crosses a tilted edge at (x - cx) / cos(t) from centre.
     cos_t = math.cos(math.radians(res.tilt_deg or 0.0))
-    lo, li, ri, ro = (cam.cx + (x - cam.cx) * cos_t for x in edges)
+    fix = lambda x: None if x is None else cam.cx + (x - cam.cx) * cos_t
+    lo, li, ri, ro = map(fix, (res.left_outer_x, res.left_edge_x, res.right_edge_x, res.right_outer_x))
 
     r_l = od_mm / 2
     r_r = (right_od_mm or od_mm) / 2
-    left = _axis_from_edges(lo, li, r_l, cam)
-    right = _axis_from_edges(ri, ro, r_r, cam)
+    left = _axis_from_edges(lo, li, r_l, cam) if have_l else None
+    right = _axis_from_edges(ri, ro, r_r, cam) if have_r else None
+    if left is None:
+        left = _axis_beside_ray(li, r_l, right[1], -1, cam)
+    if right is None:
+        right = _axis_beside_ray(ri, r_r, left[1], +1, cam)
     return GapMM(
         gap_mm=math.dist(left, right) - r_l - r_r,
-        method="cylinder",
+        method="cylinder" if have_l and have_r else "cylinder_1",
         left_depth_mm=math.hypot(*left),
         right_depth_mm=math.hypot(*right),
     )

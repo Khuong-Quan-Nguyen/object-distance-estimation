@@ -43,6 +43,13 @@ def test_cylinder_mm_is_stable_while_panning():
     assert max(map(abs, errs)) < max(map(abs, naive))
 
 
+def test_pan_with_far_pipe_cut_off_uses_one_pipe_model():
+    """At 20 cm a 35 mm pan pushes the right pipe's outer edge out of frame."""
+    rep, truth = measure(PerspectiveSpec(gap_mm=20.0, axis_depth_mm=200.0, pan_mm=35.0))
+    assert rep.method == "cylinder_1"
+    assert rep.gap_mm == pytest.approx(truth.gap_mm, abs=0.3)
+
+
 def test_pipes_at_different_depths():
     rep, truth = measure(PerspectiveSpec(gap_mm=20.0, depth_step_mm=40.0))
     assert rep.gap_mm == pytest.approx(truth.gap_mm, abs=0.6)

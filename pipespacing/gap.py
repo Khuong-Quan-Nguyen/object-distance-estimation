@@ -323,22 +323,37 @@ def measure_gap(image, cfg: GapConfig | None = None, center_x: float | None = No
 
     # Outer edges give pipe widths: useful as a known-size scale reference.
     res.left_pipe_px, res.left_outer_x = _pipe_width(
-        gray, gx, lines, left_i - 1, xl, ys, y_mid, cos_t, cfg, pr, pipe_side=+1)
+        gray, gx, lines, range(left_i - 1, -1, -1), xl, ys, y_mid, cos_t, cfg, pr, pipe_side=+1)
     res.right_pipe_px, res.right_outer_x = _pipe_width(
-        gray, gx, lines, right_i + 1, xr, ys, y_mid, cos_t, cfg, pl, pipe_side=-1)
+        gray, gx, lines, range(right_i + 1, len(lines)), xr, ys, y_mid, cos_t, cfg, pl, pipe_side=-1)
     return res
 
 
-def _pipe_width(gray: np.ndarray, gx: np.ndarray, lines: Sequence[EdgeLine], outer_i: int,
+def _line_strength(gx: np.ndarray, line: EdgeLine, ys: np.ndarray, y_mid: float, polarity: int) -> float:
+    """Median signed gradient along a line (max within +/-2 px per row), in grey levels/px."""
+    w = gx.shape[1]
+    xp = np.rint(line.x_at(ys, y_mid)).astype(int)
+    vals = [float((polarity * gx[int(y), max(0, x - 2):min(w, x + 3)]).max())
+            for y, x in zip(ys, xp) if 0 <= x < w]
+    return float(np.median(vals)) if vals else 0.0
+
+
+def _pipe_width(gray: np.ndarray, gx: np.ndarray, lines: Sequence[EdgeLine], candidates: Sequence[int],
                 inner_xs: np.ndarray, ys: np.ndarray, y_mid: float, cos_t: float, cfg: GapConfig,
                 expected_polarity: int, pipe_side: int) -> Tuple[Optional[float], Optional[float]]:
     """
     (width, outer edge x at the middle row) between a gap edge and the same
     pipe's outer edge, or (None, None) if that edge is not in view.
+    ``candidates`` are the edge lines beyond the gap edge on that side.
+    Shading, highlights and noise can add weak lines inside a pipe, so the
+    outer edge is the *strongest* line with the right polarity, not the nearest.
     ``pipe_side`` is +1 when the pipe lies to the right of the outer edge.
     """
-    if not 0 <= outer_i < len(lines):
+    scored = [(i, _line_strength(gx, lines[i], ys, y_mid, expected_polarity)) for i in candidates]
+    scored = [(i, st) for i, st in scored if st >= cfg.min_edge_strength]
+    if not scored:
         return None, None
+    outer_i = max(scored, key=lambda t: t[1])[0]
     xo, _, po = _refine_edge(gx, lines[outer_i], ys, y_mid, cfg.search_px, cfg)
     if po != expected_polarity:
         return None, None

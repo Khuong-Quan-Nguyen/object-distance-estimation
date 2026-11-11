@@ -94,6 +94,19 @@ def test_cylinder_model_handles_in_plane_tilt():
     assert cylinder_gap(res, CAM, od_mm=2 * r).gap_mm == pytest.approx(gap, abs=0.1)
 
 
-def test_cylinder_model_needs_outer_edges():
+def test_cylinder_model_needs_at_least_one_whole_pipe():
     with pytest.raises(ValueError):
         cylinder_gap(GapResult(ok=True, gap_px=40.0, left_edge_x=900, right_edge_x=940), CAM, od_mm=60)
+
+
+@pytest.mark.parametrize("hidden", ["left_outer_x", "right_outer_x"])
+def test_cylinder_model_with_one_whole_pipe(hidden):
+    """One pipe fully in view + same-depth assumption is still exact."""
+    r, gap, z, off = 30.0, 20.0, 250.0, 25.0
+    lo, li = tangent_edges_px(off - gap / 2 - r, z, r, CAM)
+    ri, ro = tangent_edges_px(off + gap / 2 + r, z, r, CAM)
+    res = fake_result(lo, li, ri, ro)
+    setattr(res, hidden, None)
+    out = cylinder_gap(res, CAM, od_mm=2 * r)
+    assert out.method == "cylinder_1"
+    assert out.gap_mm == pytest.approx(gap, abs=0.05)
