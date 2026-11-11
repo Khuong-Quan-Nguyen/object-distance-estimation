@@ -84,7 +84,7 @@ measure the gap between them in mm from one photo or a short video.
 
    | mode | needs | idea |
    |---|---|---|
-   | `cylinder` | OD, all 4 edges, focal | edges are tangent rays: `d = R / sin(half-angle)` locates each axis in 3D, `gap = |A−B| − R₁ − R₂` |
+   | `cylinder` | OD, all 4 edges, focal | edges are tangent rays: `d = R / sin(half-angle)` locates each axis in 3D, `gap = ‖A−B‖ − R₁ − R₂` |
    | `pipe_od` | OD, one pipe width | `mm/px = OD / width_px` (reads ~3.5 % low at 20 cm) |
    | `distance` | distance, focal | `mm/px = Z / f` |
    | `fixed` | mm/px | ruler at the same distance |
