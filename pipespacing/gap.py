@@ -151,7 +151,8 @@ def find_edge_lines(gray: np.ndarray, cfg: GapConfig) -> List[EdgeLine]:
 
     cands = []
     max_slope = math.tan(math.radians(cfg.max_tilt_deg))
-    for x1, y1, x2, y2 in segs[:, 0, :].astype(float):
+    # OpenCV 4 returns (N, 1, 4), OpenCV 5 returns (N, 4).
+    for x1, y1, x2, y2 in segs.reshape(-1, 4).astype(float):
         if y1 == y2:
             continue
         slope = (x2 - x1) / (y2 - y1)
