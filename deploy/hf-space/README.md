@@ -17,5 +17,6 @@ neighbouring pipes.
 
 - `GET /api/health`
 - `POST /api/analyze` (multipart `file`, optional `od_mm`, `mode`, `min_clearance_mm`, …)
+- `POST /api/gap` (multipart `file`: close-up photo or video of two pipes, optional `od_mm`, `focal_px`, `gap`, …)
 
 Source and docs: see the GitHub repository.
