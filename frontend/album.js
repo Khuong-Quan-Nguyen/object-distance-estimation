@@ -18,6 +18,11 @@ async function renderAlbum(el, kind, onPick) {
       <img src="${base + it.thumb}" alt="${esc(it.label)}" loading="lazy">
       <span>${esc(it.label)}</span>
     </button>`).join('');
+  // Dragging a thumbnail onto the drop zone would otherwise upload the small
+  // preview; tag the drag so albumDrop() can load the full image instead.
+  el.querySelectorAll('.thumb').forEach(btn => btn.addEventListener('dragstart', (e) => {
+    e.dataTransfer.setData('application/x-album', btn.dataset.i);
+  }));
   el.querySelectorAll('.thumb').forEach(btn => btn.addEventListener('click', async () => {
     const it = items[+btn.dataset.i];
     const blob = await (await fetch(base + it.file)).blob();
@@ -25,6 +30,14 @@ async function renderAlbum(el, kind, onPick) {
     el.querySelectorAll('.thumb').forEach(b => b.classList.toggle('active', b === btn));
   }));
   return items;
+}
+
+// Call first in a drop handler: if a thumbnail was dropped, load it as if clicked.
+function albumDrop(e, el) {
+  const i = e.dataTransfer.getData('application/x-album');
+  if (i === '') return false;
+  el.querySelector(`.thumb[data-i="${i}"]`)?.click();
+  return true;
 }
 
 // Fetch several samples as Files (for "scan all").

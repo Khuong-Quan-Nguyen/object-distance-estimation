@@ -273,7 +273,7 @@ $('dropZone').addEventListener('dragleave', () => $('dropZone').classList.remove
 $('dropZone').addEventListener('drop', (e) => {
   e.preventDefault();
   $('dropZone').classList.remove('dragover');
-  setFiles(e.dataTransfer.files);
+  if (!albumDrop(e, $('album'))) setFiles(e.dataTransfer.files);
 });
 $('fileInput').addEventListener('change', (e) => setFiles(e.target.files));
 
