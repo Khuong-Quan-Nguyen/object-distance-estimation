@@ -10,3 +10,5 @@ images/
 models/*
 !models/.gitkeep
 !models/pipe_yolov8n.pt
+.env
+.env.*

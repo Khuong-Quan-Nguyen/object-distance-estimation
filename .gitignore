@@ -25,3 +25,7 @@ sample.jpg
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Secrets
+.env
+.env.*
