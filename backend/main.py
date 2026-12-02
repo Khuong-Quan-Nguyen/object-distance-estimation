@@ -28,6 +28,7 @@ Environment (all optional, defaults suit local use):
 from __future__ import annotations
 
 import base64
+import importlib.util
 import io
 import os
 import sys
@@ -61,6 +62,9 @@ MAX_UPLOAD_MB = float(os.environ.get("MAX_UPLOAD_MB", 15))
 MAX_SIDE = int(os.environ.get("MAX_SIDE", 1600))
 MAX_VIDEO_FRAMES = int(os.environ.get("MAX_VIDEO_FRAMES", 150))
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".webm"}
+# The gap gauge needs only OpenCV + NumPy. The free deploy (Dockerfile.gap)
+# leaves PyTorch out, so rack inspection is switched off there.
+HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 app = FastAPI(title="PipeSpacing API")
 if ALLOWED_ORIGINS or ALLOWED_ORIGIN_REGEX:
@@ -96,9 +100,13 @@ def depth_preview(depth: np.ndarray) -> Image.Image:
 
 @app.get("/api/health")
 def health():
+    features = {"gap": True, "rack": HAS_TORCH}
+    if not HAS_TORCH:
+        return {"status": "ok", "cuda": False, "detector": None, "review": ENABLE_REVIEW,
+                "features": features}
     import torch
     return {"status": "ok", "cuda": torch.cuda.is_available(), "detector": detector().source,
-            "review": ENABLE_REVIEW}
+            "review": ENABLE_REVIEW, "features": features}
 
 
 @app.post("/api/analyze")
@@ -112,6 +120,9 @@ async def analyze_endpoint(
     conf: float = Form(0.25),
     outdoor: bool = Form(False),
 ):
+    if not HAS_TORCH:
+        raise HTTPException(503, "rack inspection needs the full API (PyTorch models); this free "
+                                 "deployment runs the gap gauge only. Run it locally, see the README.")
     data = await file.read()
     if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"image larger than {MAX_UPLOAD_MB:g} MB")

@@ -265,6 +265,7 @@ NPS.forEach(([k, v]) => {
 });
 
 let files = [];
+let rackOff = false;  // API reachable but built without the rack models
 const results = [];   // {name, data}
 
 $('dropZone').addEventListener('click', () => $('fileInput').click());
@@ -310,6 +311,7 @@ function esc(s) {
 
 $('runBtn').addEventListener('click', async () => {
   if (API_MISSING) return setStatus('this deployment has no API connected yet (PIPESPACING_API is not set).', true);
+  if (rackOff) return setStatus('rack inspection is not available on this free deployment. the gap gauge works: see the link at the top right.', true);
   const mode = $('mode').value;
   const od = odSel.value;
   if (mode === 'reference' && !od) return setStatus('known-OD mode needs a pipe size.', true);
@@ -410,6 +412,14 @@ async function checkApi(attempt = 0) {
     const r = await fetch(`${API}/api/health`);
     if (!r.ok) throw new Error(r.status);
     const h = await r.json();
+    if (h.features && !h.features.rack) {
+      rackOff = true;
+      el.textContent = 'api: gap gauge only';
+      el.style.color = 'var(--amber)';
+      setStatus('this free deployment runs the gap gauge only: rack inspection needs PyTorch models '
+        + 'that don\'t fit a free host. try the gap gauge, or run the full app locally (see the README).');
+      return;
+    }
     el.textContent = `api: ready · ${h.detector} · ${h.cuda ? 'gpu' : 'cpu'}`;
     el.style.color = 'var(--cyan)';
     $('reviewLink').style.display = h.review && !API ? 'inline' : 'none';

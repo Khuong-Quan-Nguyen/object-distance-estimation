@@ -12,3 +12,4 @@ models/*
 !models/pipe_yolov8n.pt
 .env
 .env.*
+**/.venv-*/

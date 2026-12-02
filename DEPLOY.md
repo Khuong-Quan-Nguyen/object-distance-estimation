@@ -24,7 +24,25 @@ machine running the API, so the public deploy turns it off
 
 ---
 
-## 1. API on Hugging Face Spaces
+## 0. Free option: gap gauge on Render (what the live demo uses)
+
+Hugging Face now needs a PRO subscription for Docker Spaces, and the full
+API (PyTorch, ~2 GB RAM) doesn't fit any free host. The gap gauge needs only
+OpenCV + NumPy, so `Dockerfile.gap` builds a small image without PyTorch.
+There, `/api/analyze` answers 503 and the rack page says rack inspection
+isn't available, while the gap page works fully.
+
+1. <https://dashboard.render.com> → **New → Blueprint** → pick this repo.
+   `render.yaml` sets up a free web service with the CORS variables.
+2. Wait for the build (a few minutes) and check `https://<service>.onrender.com/api/health`.
+   It should report `"features": {"gap": true, "rack": false}`.
+3. In Vercel, set `PIPESPACING_API` to that URL and redeploy (section 2).
+
+The free plan sleeps after 15 minutes idle; the first request then takes
+about a minute. Uploads are capped at 10 MB and videos at 60 frames to stay
+inside 512 MB.
+
+## 1. API on Hugging Face Spaces (full API, needs HF PRO)
 
 1. Create a Space at <https://huggingface.co/new-space>: name it
    `pipespacing`, choose **Docker → Blank**, hardware **CPU basic (free)**.

@@ -29,3 +29,4 @@ Thumbs.db
 # Secrets
 .env
 .env.*
+.venv-*/

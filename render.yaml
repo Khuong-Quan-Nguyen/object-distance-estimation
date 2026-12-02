@@ -1,0 +1,23 @@
+# Render Blueprint: free gap-gauge API (Dockerfile.gap).
+# Render dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: pipespacing-gap
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.gap
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://object-distance-estimation.vercel.app
+      - key: ALLOWED_ORIGIN_REGEX
+        value: https://object-distance-estimation(-.*)?\.vercel\.app
+      - key: ENABLE_REVIEW
+        value: "0"
+      # Keep video jobs inside the free plan's 512 MB.
+      - key: MAX_UPLOAD_MB
+        value: "10"
+      - key: MAX_VIDEO_FRAMES
+        value: "60"
