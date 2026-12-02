@@ -103,6 +103,18 @@
   .status { font-size: 12px; color: var(--text-dim); margin-top: 14px; }
   .status.error { color: var(--red); }
   footer { text-align: center; font-size: 10px; color: var(--text-dim); padding: 30px; letter-spacing: 0.05em; }
+
+  .album-label { font-size: 11px; color: var(--text-dim); margin: 18px 0 8px; letter-spacing: 0.05em; }
+  .album { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .thumb {
+    flex: 0 0 auto; width: 132px; padding: 0; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text-dim); text-transform: none; letter-spacing: 0; font-size: 10px; text-align: left;
+  }
+  .thumb img { display: block; width: 100%; height: 88px; object-fit: cover; }
+  .thumb span { display: block; padding: 5px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb:hover:not(:disabled) { background: var(--bg); color: var(--text); border-color: var(--cyan); }
+  .thumb.active { border-color: var(--cyan); color: var(--cyan); }
+  .truth { color: var(--amber); }
 </style>
 </head>
 <body>
@@ -122,6 +134,8 @@
       <p style="font-size:11px;">keep the gap near the centre · pipes roughly vertical · video: every frame is scored, the best ones are combined</p>
     </div>
     <input type="file" id="fileInput" accept="image/*,video/*">
+    <div class="album-label">or try an example: synthetic renders of two 2" pipes, so the true gap is known exactly</div>
+    <div class="album" id="album"></div>
 
     <div class="controls">
       <div>
@@ -209,6 +223,7 @@
 </footer>
 
 <script src="config.js"></script>
+<script src="album.js"></script>
 <script>
 const API_MISSING = window.PIPESPACING_API === null;
 const API = (window.PIPESPACING_API || '').replace(/\/$/, '');
@@ -249,8 +264,22 @@ $('dropZone').addEventListener('drop', (e) => {
 });
 $('fileInput').addEventListener('change', (e) => setFile(e.target.files[0]));
 
+let truth = null;   // album sample behind the current file, if any
+
+renderAlbum($('album'), 'gap', (f, it) => {
+  setFile(f);
+  truth = it;
+  const s = it.settings;
+  $('mode').value = s.mode; $('od').value = String(s.od_mm);
+  $('focal').value = s.focal_px; $('gap').value = s.gap;
+  syncMode();
+  setStatus(`example loaded: ${it.label}. settings filled in — press measure.`);
+});
+
 function setFile(f) {
-  file = f && (f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|m4v|webm)$/i.test(f.name)) ? f : null;
+  truth = null;
+  document.querySelectorAll('#album .thumb').forEach(b => b.classList.remove('active'));
+  file = f &&(f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|m4v|webm)$/i.test(f.name)) ? f : null;
   $('dropText').textContent = file ? `selected: ${file.name} (${(file.size / 1e6).toFixed(1)} MB)` : 'not an image or video — try another file';
   $('runBtn').disabled = !file;
   setStatus('');
@@ -309,7 +338,11 @@ function render(d) {
   $('flag').style.display = d.flagged ? 'block' : 'none';
   $('flag').textContent = d.flagged ? `⚠ below the ${$('minGap').value} mm minimum` : '';
 
+  const truthFact = truth && d.gap_mm != null
+    ? [['true gap', `<span class="truth">${truth.true_gap_mm.toFixed(1)} mm · error ${(d.gap_mm - truth.true_gap_mm >= 0 ? '+' : '')}${(d.gap_mm - truth.true_gap_mm).toFixed(3)} mm</span>`]]
+    : [];
   const facts = d.ok ? [
+    ...truthFact,
     ['gap (px)', `${fmt(d.gap_px, 1)} ± ${fmt(d.gap_std_px, 2)}`],
     ['mm / px', fmt(d.mm_per_px, 4)],
     ['pipe tilt', fmt(d.tilt_deg, 1, '°')],

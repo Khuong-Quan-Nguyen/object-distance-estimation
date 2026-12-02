@@ -1,0 +1,164 @@
+{
+  "rack": [
+    {
+      "file": "rack/1c8ca36d2f72.jpg",
+      "thumb": "rack/1c8ca36d2f72_t.jpg",
+      "label": "rusty overhead rack",
+      "title": "8",
+      "author": "aurelien.dury",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source": "https://www.flickr.com/photos/131874869@N07/19218767146"
+    },
+    {
+      "file": "rack/2bb447d23306.jpg",
+      "thumb": "rack/2bb447d23306_t.jpg",
+      "label": "steelworks rack",
+      "title": "7",
+      "author": "aurelien.dury",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source": "https://www.flickr.com/photos/131874869@N07/19218826296"
+    },
+    {
+      "file": "rack/45ee37c230b8.jpg",
+      "thumb": "rack/45ee37c230b8_t.jpg",
+      "label": "insulated loops",
+      "title": "Huge pipes",
+      "author": "Audire Silentium",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source": "https://www.flickr.com/photos/155589534@N03/51734860038"
+    },
+    {
+      "file": "rack/b5e66252d91a.jpg",
+      "thumb": "rack/b5e66252d91a_t.jpg",
+      "label": "turbine hall",
+      "title": "🏭 Sleeping Blue Giant Power plants are always a real pleasure to explore, from their control rooms worthy of science fiction movies to the vastness of their turbines and the complexity of their pipework; it's like entering the body of a sleeping g",
+      "author": "Freed eXplore",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source": "https://www.flickr.com/photos/41667414@N06/53797843408"
+    },
+    {
+      "file": "rack/822ef0507faf.jpg",
+      "thumb": "rack/822ef0507faf_t.jpg",
+      "label": "plant-room risers",
+      "title": "DSC07562",
+      "author": "PLeia2",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source": "https://www.flickr.com/photos/64684255@N00/15962948707"
+    },
+    {
+      "file": "rack/089d0693f861.jpg",
+      "thumb": "rack/089d0693f861_t.jpg",
+      "label": "wall risers",
+      "title": "Backside",
+      "author": "Viktor Rucký",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://www.flickr.com/photos/188113766@N03/52709525553"
+    },
+    {
+      "file": "rack/abfc81f021a7.jpg",
+      "thumb": "rack/abfc81f021a7_t.jpg",
+      "label": "two wall pipes",
+      "title": "Building Pipes",
+      "author": "The Building Envelope",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://stocksnap.io/photo/building-pipes-C4WO90CDSR"
+    },
+    {
+      "file": "rack/9c2fdfaea202.jpg",
+      "thumb": "rack/9c2fdfaea202_t.jpg",
+      "label": "pipe bundle",
+      "title": "Chargé d'affaires Candy Green visit",
+      "author": "usembassynewzealand",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://www.rawpixel.com/image/8752659/photo-image-public-domain-metal"
+    }
+  ],
+  "gap": [
+    {
+      "file": "gap/003.png",
+      "thumb": "gap/003_t.jpg",
+      "label": "clean · 10 mm",
+      "condition": "clean",
+      "true_gap_mm": 10.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    },
+    {
+      "file": "gap/018.png",
+      "thumb": "gap/018_t.jpg",
+      "label": "blur · 20 mm",
+      "condition": "blur",
+      "true_gap_mm": 20.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    },
+    {
+      "file": "gap/033.png",
+      "thumb": "gap/033_t.jpg",
+      "label": "noise · 30 mm",
+      "condition": "noise",
+      "true_gap_mm": 30.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    },
+    {
+      "file": "gap/048.png",
+      "thumb": "gap/048_t.jpg",
+      "label": "pan 35mm · 5 mm",
+      "condition": "pan 35mm",
+      "true_gap_mm": 5.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    },
+    {
+      "file": "gap/066.png",
+      "thumb": "gap/066_t.jpg",
+      "label": "roll 6deg · 20 mm",
+      "condition": "roll 6deg",
+      "true_gap_mm": 20.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    },
+    {
+      "file": "gap/078.png",
+      "thumb": "gap/078_t.jpg",
+      "label": "depth step 30mm · 20 mm",
+      "condition": "depth step 30mm",
+      "true_gap_mm": 20.0,
+      "settings": {
+        "od_mm": 60.3,
+        "focal_px": 700.0,
+        "gap": "dark",
+        "mode": "auto"
+      }
+    }
+  ]
+}

@@ -134,6 +134,22 @@
   .status { font-size: 12px; color: var(--text-dim); margin-top: 14px; }
   .status.error { color: var(--red); }
   footer { text-align: center; font-size: 10px; color: var(--text-dim); padding: 30px; letter-spacing: 0.05em; }
+
+  .album-head { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 8px; gap: 10px; }
+  .album-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.05em; }
+  .album-head button { padding: 5px 12px; font-size: 10px; }
+  .album { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .thumb {
+    flex: 0 0 auto; width: 132px; padding: 0; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text-dim); text-transform: none; letter-spacing: 0; font-size: 10px; text-align: left;
+  }
+  .thumb img { display: block; width: 100%; height: 88px; object-fit: cover; }
+  .thumb span { display: block; padding: 5px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb:hover:not(:disabled) { background: var(--bg); color: var(--text); border-color: var(--cyan); }
+  .thumb.active { border-color: var(--cyan); color: var(--cyan); }
+  details.credits { font-size: 10px; color: var(--text-dim); margin-top: 10px; line-height: 1.7; }
+  details.credits summary { cursor: pointer; letter-spacing: 0.05em; }
+  details.credits a { color: var(--text-dim); }
 </style>
 </head>
 <body>
@@ -153,6 +169,12 @@
       <p style="font-size:11px;">multiple images are scanned in sequence · straight horizontal / vertical runs are measured</p>
     </div>
     <input type="file" id="fileInput" accept="image/*" multiple>
+    <div class="album-head">
+      <div class="album-label">or try an example: public CC0 / CC BY photos</div>
+      <button type="button" id="allBtn">select all examples</button>
+    </div>
+    <div class="album" id="album"></div>
+    <details class="credits"><summary>photo credits</summary><div id="credits"></div></details>
 
     <div class="controls">
       <div>
@@ -226,6 +248,7 @@
 </footer>
 
 <script src="config.js"></script>
+<script src="album.js"></script>
 <script>
 // null = deployed without an API URL; '' = same origin (local uvicorn).
 const API_MISSING = window.PIPESPACING_API === null;
@@ -254,8 +277,23 @@ $('dropZone').addEventListener('drop', (e) => {
 });
 $('fileInput').addEventListener('change', (e) => setFiles(e.target.files));
 
-function setFiles(list) {
-  files = [...list].filter(f => f.type.startsWith('image/'));
+renderAlbum($('album'), 'rack', (f) => {
+  setFiles([f], true);
+  setStatus('example loaded — press scan.');
+}).then(items => {
+  $('credits').innerHTML = items.map(it =>
+    `<div>${esc(it.label)}: <a href="${esc(it.source)}" target="_blank" rel="noopener">"${esc(it.title)}"</a>
+     by ${esc(it.author)}, <a href="${esc(it.license_url)}" target="_blank" rel="noopener">${esc(it.license)}</a>, resized</div>`).join('');
+  $('allBtn').addEventListener('click', async () => {
+    setFiles(await albumFiles(items), true);
+    document.querySelectorAll('#album .thumb').forEach(b => b.classList.add('active'));
+    setStatus(`${items.length} examples loaded — press scan.`);
+  });
+});
+
+function setFiles(list, fromAlbum = false) {
+  if (!fromAlbum) document.querySelectorAll('#album .thumb').forEach(b => b.classList.remove('active'));
+  files =[...list].filter(f => f.type.startsWith('image/'));
   $('dropText').textContent = files.length === 1 ? `selected: ${files[0].name}` : `selected: ${files.length} images`;
   $('runBtn').disabled = !files.length;
   setStatus('');

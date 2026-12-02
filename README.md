@@ -191,6 +191,11 @@ python scan.py path\to\photos --mode reference --od-mm 168.3     # no depth mode
 
 `scan.py` writes `runs/scan/annotated/*.jpg`, `pipes.csv`, `pairs.csv`, and `summary.json`.
 
+**Example album.** Both pages show clickable examples from `frontend/samples/`:
+8 rack photos (CC0 / CC BY only, resized, credited on the page) and 6 synthetic
+gap renders whose true gap is shown next to the measurement. Rebuild it with
+`python scripts\build_samples.py` (the picks are listed at the top of the script).
+
 ## Deploying
 
 The static page goes on **Vercel**. The model API (PyTorch, too big for
